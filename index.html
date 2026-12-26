@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>smart-chat | تسجيل الدخول</title>
+<style>
+:root{--bg:#eef0ff;--card:#fff;--ink:#1b1840;--main:#4a35d9;--line:#c9c6ea;--bad:#b00030}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14122b;--card:#201d42;--ink:#f1f0ff;--main:#8b7bff;--line:#4a467a;--bad:#ff8aa0}}
+*{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);padding:24px 16px}
+main{max-width:380px;margin:auto;background:var(--card);padding:24px;border-radius:16px}
+h1{margin:0 0 4px}
+input,button{width:100%;padding:14px;margin-top:12px;border-radius:10px;font-size:16px}
+input{border:1px solid var(--line);background:transparent;color:var(--ink)}
+button{border:0;background:var(--main);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#msg{color:var(--bad);min-height:1.5em}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>smart-chat</h1>
+  <p>اطلب لعبة، والذكاء الاصطناعي يبرمجها لك.</p>
+  <section id="out">
+    <input id="email" type="email" placeholder="البريد الإلكتروني" dir="ltr">
+    <input id="pass" type="password" placeholder="كلمة المرور (6 أحرف على الأقل)" dir="ltr">
+    <button id="login">تسجيل الدخول</button>
+    <button id="signup" class="alt">إنشاء حساب جديد</button>
+    <button id="google" class="alt">الدخول بحساب جوجل</button>
+  </section>
+  <section id="in" hidden>
+    <p id="who"></p>
+    <div id="game" hidden>
+      <p>النقاط: <b id="points">0</b> | عدد القيمات: <b id="games">0</b></p>
+      <button id="tap">اضغط واجمع نقطة</button>
+      <button id="end" class="alt">إنهاء القيم</button>
+    </div>
+    <button id="logout">تسجيل الخروج</button>
+  </section>
+  <p id="msg" role="alert"></p>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyC97ivs3KJoFhrHHHD48qR8zfnDbM6SKNA",
+  authDomain: "mart-chat-3bac1.firebaseapp.com",
+  projectId: "mart-chat-3bac1",
+  storageBucket: "mart-chat-3bac1.firebasestorage.app",
+  messagingSenderId: "330098924119",
+  appId: "1:330098924119:web:5ab6e914abe37264ec2112"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+let data = { points: 0, games: 0 };
+const show = () => { $("points").textContent = data.points; $("games").textContent = data.games; };
+const save = () => setDoc(doc(db, "users", auth.currentUser.uid), data)
+  .catch(() => $("msg").textContent = "لم يتم الحفظ، تأكد من إعداد Firestore.");
+const $ = id => document.getElementById(id);
+const errors = {
+  "auth/invalid-email": "البريد غير صحيح.",
+  "auth/invalid-credential": "البريد أو كلمة المرور خطأ.",
+  "auth/email-already-in-use": "هذا البريد مسجل، اضغط تسجيل الدخول.",
+  "auth/weak-password": "كلمة المرور قصيرة.",
+  "auth/operation-not-allowed": "فعّل هذه الطريقة في Firebase.",
+  "auth/unauthorized-domain": "أضف رابط موقعك إلى Authorized domains."
+};
+async function run(task){
+  $("msg").textContent = "";
+  try { await task(); }
+  catch(e){ $("msg").textContent = errors[e.code] || "حدث خطأ: " + e.code; }
+}
+$("login").onclick = () => run(() => signInWithEmailAndPassword(auth, $("email").value, $("pass").value));
+$("signup").onclick = () => run(() => createUserWithEmailAndPassword(auth, $("email").value, $("pass").value));
+$("google").onclick = () => run(() => signInWithPopup(auth, new GoogleAuthProvider()));
+$("tap").onclick = () => { data.points++; show(); save(); };
+$("end").onclick = () => { data.games++; show(); save(); };
+$("logout").onclick = () => run(() => signOut(auth));
+onAuthStateChanged(auth, async user => {
+  $("game").hidden = true;
+  $("msg").textContent = "";
+  $("out").hidden = !!user;
+  $("in").hidden = !user;
+  $("who").textContent = user ? "أهلاً، " + (user.displayName || user.email) : "";
+  if (!user) return;
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    if (auth.currentUser?.uid !== user.uid) return;
+    data = snap.exists() ? snap.data() : { points: 0, games: 0 };
+    show();
+    $("game").hidden = false;
+  } catch (e) { $("msg").textContent = "تعذر تحميل تقدمك، حدّث الصفحة."; }
+});
+</script>
+</body>
+</html>
