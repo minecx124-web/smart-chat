@@ -33,6 +33,7 @@ button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
   <section id="in" hidden>
     <p id="who"></p>
     <div id="log" style="height:40vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:10px"></div>
+    <iframe id="frame" sandbox="allow-scripts" title="اللعبة" style="width:100%;height:70vh;border:1px solid var(--line);margin-top:12px;background:#fff" hidden></iframe>
     <input id="text" placeholder="اكتب رسالتك">
     <button id="send">إرسال</button>
     <button id="mic" class="alt">🎤 تسجيل صوتي</button>
@@ -55,6 +56,8 @@ button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
   <p id="msg" role="alert"></p>
 </main>
 <script type="module">
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app-check.js";
+import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-ai.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
@@ -67,6 +70,15 @@ const app = initializeApp({
   messagingSenderId: "330098924119",
   appId: "1:330098924119:web:5ab6e914abe37264ec2112"
 });
+initializeAppCheck(app, {
+  provider: new ReCaptchaEnterpriseProvider("6LcomlQuAAAAANsZV_eKI70HY7CUk4xyfXF8tmlX"),
+  isTokenAutoRefreshEnabled: true
+});
+const model = getGenerativeModel(getAI(app, { backend: new GoogleAIBackend() }), {
+  model: "gemini-helium",
+  systemInstruction: "أنت مساعد في موقع smart-chat. رد بلغة المستخدم. إذا طلب لعبة، اكتبها كاملة في ملف HTML واحد داخل كتلة ```html تعمل باللمس على الجوال."
+});
+let chat = model.startChat();
 const auth = getAuth(app);
 const db = getFirestore(app);
 let data = { points: 0, games: 0 };
@@ -94,13 +106,29 @@ $("tap").onclick = () => { data.points++; show(); save(); };
 $("end").onclick = () => { data.games++; show(); save(); };
 function add(t){ const p = document.createElement("p"); p.textContent = t; const b = document.createElement("button"); b.textContent = "نسخ"; b.className = "alt"; b.style.cssText = "width:auto;padding:4px 12px;margin-inline-start:8px";
   b.onclick = () => navigator.clipboard.writeText(t).then(() => b.textContent = "تم ✓").catch(() => $("msg").textContent = "تعذر النسخ.");
+  p.style.whiteSpace = "pre-wrap"; p.style.overflowWrap = "anywhere";
   p.append(b); $("log").append(p); $("log").scrollTop = $("log").scrollHeight; }
-$("send").onclick = () => {
+function addPlay(reply){
+  const m = reply.match(/```html\s*([\s\S]*?)```/);
+  if (!m) return;
+  const b = document.createElement("button");
+  b.textContent = "▶️ تشغيل اللعبة";
+  b.onclick = () => { $("frame").srcdoc = m[1]; $("frame").hidden = false; $("frame").scrollIntoView(); };
+  $("log").append(b); $("log").scrollTop = $("log").scrollHeight;
+}
+$("send").onclick = async () => {
+  if ($("send").disabled) return;
   const t = $("text").value.trim();
   if (!t) return;
   add("أنت: " + t);
-  add("المساعد: الذكاء الاصطناعي لم يُربط بعد.");
   $("text").value = "";
+  $("send").disabled = true; $("send").textContent = "يكتب...";
+  const mine = chat;
+  try {
+    const reply = (await mine.sendMessage(t)).response.text();
+    if (mine === chat) { add(reply); addPlay(reply); }
+  } catch (e) { $("msg").textContent = "خطأ الذكاء الاصطناعي: " + e.message; }
+  $("send").disabled = false; $("send").textContent = "إرسال";
 };
 $("text").onkeydown = e => { if (e.key === "Enter") $("send").click(); };
 $("mic").onclick = () => {
@@ -134,6 +162,7 @@ $("logout").onclick = () => run(() => signOut(auth));
 onAuthStateChanged(auth, async user => {
   $("game").hidden = true;
   $("log").textContent = "";
+  chat = model.startChat(); $("frame").hidden = true; $("frame").srcdoc = "";
   $("cv").hidden = true; $("dl").hidden = true;
   $("text").value = "";
   $("msg").textContent = "";
