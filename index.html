@@ -32,6 +32,19 @@ button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
   </section>
   <section id="in" hidden>
     <p id="who"></p>
+    <div id="log" style="height:40vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:10px"></div>
+    <input id="text" placeholder="اكتب رسالتك">
+    <button id="send">إرسال</button>
+    <button id="mic" class="alt">🎤 تسجيل صوتي</button>
+    <button id="pic" class="alt">🖼️ صمّم صورة من النص</button>
+    <canvas id="cv" width="600" height="600" style="max-width:100%;margin-top:12px" hidden></canvas>
+    <a id="dl" download="design.png" style="color:var(--main)" hidden>تنزيل الصورة</a>
+    <details style="margin-top:12px"><summary>التطبيقات</summary>
+      <button class="alt app">YouTube (يحتاج ربط)</button>
+      <button class="alt app">Google Drive (يحتاج ربط)</button>
+      <button class="alt app">GitHub (يحتاج ربط)</button>
+    </details>
+    <p>اللعبة التجريبية:</p>
     <div id="game" hidden>
       <p>النقاط: <b id="points">0</b> | عدد القيمات: <b id="games">0</b></p>
       <button id="tap">اضغط واجمع نقطة</button>
@@ -79,9 +92,50 @@ $("signup").onclick = () => run(() => createUserWithEmailAndPassword(auth, $("em
 $("google").onclick = () => run(() => signInWithPopup(auth, new GoogleAuthProvider()));
 $("tap").onclick = () => { data.points++; show(); save(); };
 $("end").onclick = () => { data.games++; show(); save(); };
+function add(t){ const p = document.createElement("p"); p.textContent = t; const b = document.createElement("button"); b.textContent = "نسخ"; b.className = "alt"; b.style.cssText = "width:auto;padding:4px 12px;margin-inline-start:8px";
+  b.onclick = () => navigator.clipboard.writeText(t).then(() => b.textContent = "تم ✓").catch(() => $("msg").textContent = "تعذر النسخ.");
+  p.append(b); $("log").append(p); $("log").scrollTop = $("log").scrollHeight; }
+$("send").onclick = () => {
+  const t = $("text").value.trim();
+  if (!t) return;
+  add("أنت: " + t);
+  add("المساعد: الذكاء الاصطناعي لم يُربط بعد.");
+  $("text").value = "";
+};
+$("text").onkeydown = e => { if (e.key === "Enter") $("send").click(); };
+$("mic").onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return $("msg").textContent = "متصفحك لا يدعم التسجيل الصوتي.";
+  const rec = new SR();
+  rec.lang = "ar-SA";
+  rec.onresult = e => $("text").value = e.results[0][0].transcript;
+  rec.onerror = () => $("msg").textContent = "تعذر التسجيل، اسمح باستخدام الميكروفون.";
+  rec.start();
+};
+document.querySelectorAll(".app").forEach(b => b.onclick = () => $("msg").textContent = "ربط التطبيقات قيد الإعداد.");
+$("pic").onclick = () => {
+  const t = $("text").value.trim();
+  if (!t) return $("msg").textContent = "اكتب نص الصورة أولاً.";
+  $("msg").textContent = "";
+  const c = $("cv"), x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 600, 600);
+  g.addColorStop(0, "#4a35d9"); g.addColorStop(1, "#e0479e");
+  x.fillStyle = g; x.fillRect(0, 0, 600, 600);
+  x.fillStyle = "#fff"; x.font = "bold 40px Tahoma"; x.textAlign = "center"; x.direction = "rtl";
+  const lines = [""];
+  t.split(/\s+/).forEach(w => {
+    const i = lines.length - 1, next = (lines[i] + " " + w).trim();
+    if (lines[i] && x.measureText(next).width > 520) lines.push(w); else lines[i] = next;
+  });
+  lines.forEach((l, i) => x.fillText(l, 300, 300 + (i - (lines.length - 1) / 2) * 56, 560));
+  c.hidden = false; $("dl").href = c.toDataURL(); $("dl").hidden = false;
+};
 $("logout").onclick = () => run(() => signOut(auth));
 onAuthStateChanged(auth, async user => {
   $("game").hidden = true;
+  $("log").textContent = "";
+  $("cv").hidden = true; $("dl").hidden = true;
+  $("text").value = "";
   $("msg").textContent = "";
   $("out").hidden = !!user;
   $("in").hidden = !user;
