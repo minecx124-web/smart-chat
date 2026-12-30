@@ -15,7 +15,7 @@ input,button{width:100%;padding:14px;margin-top:12px;border-radius:10px;font-siz
 input{border:1px solid var(--line);background:transparent;color:var(--ink)}
 button{border:0;background:var(--main);color:#fff;cursor:pointer}
 button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
-#msg{color:var(--bad);min-height:1.5em}
+#msg{color:var(--bad);min-height:1.5em;overflow-wrap:anywhere}
 [hidden]{display:none}
 </style>
 </head>
@@ -74,11 +74,22 @@ initializeAppCheck(app, {
   provider: new ReCaptchaEnterpriseProvider("6LcomlQuAAAAANsZV_eKI70HY7CUk4xyfXF8tmlX"),
   isTokenAutoRefreshEnabled: true
 });
-const model = getGenerativeModel(getAI(app, { backend: new GoogleAIBackend() }), {
-  model: "gemini-helium",
+const ai = getAI(app, { backend: new GoogleAIBackend() });
+const make = name => getGenerativeModel(ai, {
+  model: name,
   systemInstruction: "أنت مساعد في موقع smart-chat. رد بلغة المستخدم. إذا طلب لعبة، اكتبها كاملة في ملف HTML واحد داخل كتلة ```html تعمل باللمس على الجوال."
 });
+const model = make("gemini-helium"), backup = make("gemini-3.8-flash");
 let chat = model.startChat();
+async function ask(t){
+  const mine = chat;
+  try { return (await mine.sendMessage(t)).response.text(); }
+  catch (e) {
+    if (!/\[(429|503)/.test(e.message) || mine !== chat) throw e;
+    chat = backup.startChat({ history: await mine.getHistory() });
+    return (await chat.sendMessage(t)).response.text();
+  }
+}
 const auth = getAuth(app);
 const db = getFirestore(app);
 let data = { points: 0, games: 0 };
@@ -123,11 +134,15 @@ $("send").onclick = async () => {
   add("أنت: " + t);
   $("text").value = "";
   $("send").disabled = true; $("send").textContent = "يكتب...";
-  const mine = chat;
+  $("msg").textContent = "";
+  const uid = auth.currentUser?.uid;
   try {
-    const reply = (await mine.sendMessage(t)).response.text();
-    if (mine === chat) { add(reply); addPlay(reply); }
-  } catch (e) { $("msg").textContent = "خطأ الذكاء الاصطناعي: " + e.message; }
+    const reply = await ask(t);
+    if (auth.currentUser?.uid === uid) { add(reply); addPlay(reply); }
+  } catch (e) {
+    $("text").value = t;
+    $("msg").textContent = /\[(429|503)/.test(e.message) ? "الخدمة مزدحمة أو انتهت الحصة، جرّب بعد قليل." : "خطأ الذكاء الاصطناعي: " + e.message;
+  }
   $("send").disabled = false; $("send").textContent = "إرسال";
 };
 $("text").onkeydown = e => { if (e.key === "Enter") $("send").click(); };
