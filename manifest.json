@@ -1,0 +1,1 @@
+{"name": "smart-chat", "short_name": "smart-chat", "start_url": "./", "scope": "./", "display": "standalone", "lang": "ar", "dir": "rtl", "background_color": "#eef0ff", "theme_color": "#4a35d9", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}
